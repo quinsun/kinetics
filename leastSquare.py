@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 from scipy.integrate import odeint
 from scipy.optimize import least_squares
 from simulate_rxn1_full import simulate
+import corner
 
 def simulate0(t, par):
     k1, k_1, k2, k_2 = par     
@@ -37,6 +38,18 @@ if __name__ == "__main__":
     P0 = df.P_mM[0]*1000
     y0 = [S0,E0,P0]
 
+
+    plt.plot(t,1000*df['S_mM'], 'ro',label="R5P")
+    plt.plot(t,1000*df['P_mM'], 'bo',label="Ru5P")
+    plt.legend()
+    plt.xlim([0,1200])
+    plt.xlabel('Time (min)')
+    plt.ylabel('concentration ($\mu$M)')
+    plt.savefig("result/PIrxn.png",transparent=True)
+    plt.close()
+
+
+
     k1, k_1, k2, k_2 = 600,60000,300000,600
     par = [k1, k_1, k2, k_2]
     yE = 1000*df[['S_mM','P_mM']].values.reshape(-1)
@@ -46,6 +59,9 @@ if __name__ == "__main__":
     end = time.time()
     print("The time of simulation with Jacobian is :",\
           (end-start) * 10**3, "ms")
+
+
+
 
     pp = mod['x']
 
@@ -57,6 +73,7 @@ if __name__ == "__main__":
     plt.plot(tt,yP[:,0], 'r-')
     plt.plot(tt,yP[:,1], 'b-')
     plt.legend()
+    plt.xlim([0,1200])
     plt.xlabel('Time (min)')
     plt.ylabel('concentration ($\mu$M)')
     plt.savefig("result/PIrxn_fit.png")
@@ -65,13 +82,13 @@ if __name__ == "__main__":
 
 
 
-    dof = len(df)*2-pp.size
-    resV = np.sum(mod.fun**2)/dof
-    pcov = np.linalg.inv(np.dot(mod.jac.T, mod.jac))*resV
-    cv = np.sqrt(np.diag(pcov))/pp
+    dof = len(df)*2-pp.size # degrees of freedom
+    resV = np.sum(mod.fun**2)/dof #residual_variance
+    pcov = np.linalg.inv(np.dot(mod.jac.T, mod.jac))*resV #covariance matrix
+    cv = np.sqrt(np.diag(pcov))/pp #coefficient of variation
     diag = np.sqrt(np.diag(np.diag(pcov)))
     gaid = np.linalg.inv(diag)
-    pcor = gaid @ pcov @ gaid
+    pcor = gaid @ pcov @ gaid #correlation matrix
 
     plt.imshow(np.log10(np.abs(pcor)))
     plt.xticks(range(len(pp)),labels=["k1",'k_1','k2','k_2'])
@@ -84,6 +101,18 @@ if __name__ == "__main__":
     rnames = ["k1",'k_1','k2','k_2']
     df = pd.DataFrame({'coef':pp, 'se':np.sqrt(np.diag(pcov))}, index=rnames)
     df = df.join(pd.DataFrame(pcor,columns=rnames,index=rnames))
-    df.to_csv("result/parameters.csv")   
+    df.to_csv("result/parameters.csv")
+
+    # Generate samples from the multivariate normal distribution
+    samples = np.random.multivariate_normal(pp, pcov, size=20000)
+    # Create corner plot for four parameters
+    fig = corner.corner(samples, labels=["k1", "k_1", "k2", "k_2"],
+                        show_titles=True,
+                        contour_kwargs={'colors': 'blue'},  # Change 'blue' to your
+                        contour_levels=[0.68, 0.95, 0.997],
+                        fill_contours=True)  # Fill the contours with color)
+
+    plt.savefig("result/confidenceContours.png")
+    plt.close()
         
 
